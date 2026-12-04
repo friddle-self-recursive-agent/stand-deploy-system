@@ -35,7 +35,7 @@ spec:
     - {name: restart-flow, stages: [ps, restart, healthprobe]}
   tools:
     - {op: docker-ps, params: {}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表"}}
-    - {op: docker-logs, params: {container, tail}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志"}}
+    - {op: docker-logs, params: {container, tail, host, port, user, keyFile}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志。host/port/user 缺省经 DOCKER_SSH_HOST/PORT/USER 环境变量注入（port 默认 22/user 默认 root）；keyFile=私钥路径（部署侧注入，零明文）；stderr 回退约定：exit=0 且 stdout 空 → 取 stderr（docker 把容器 stderr 日志写远端 stderr）"}}
     - {op: docker-restart, params: {container}, idempotent: true, rollback: {policy: ask, type: code, description: "重启可再执行一次恢复"}}
     - {op: docker-exec, params: {container, command}, idempotent: false, rollback: {policy: never, type: irreversible, description: "任意命令执行无回滚——调用方负责"}}
 status:
