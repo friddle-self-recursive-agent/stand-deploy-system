@@ -9,6 +9,7 @@ package k8s
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -35,7 +36,8 @@ var ErrHTTPDeferred = errors.New("connectops-k8s: http 通道 declared-deferred�
 type Params struct {
 	Manifest  string `json:"manifest,omitempty"`
 	Namespace string `json:"namespace,omitempty"`
-	Name      string `json:"name,omitempty"` // k8s-logs 目标 pod 名（resource 可作别名）
+	Name      string `json:"name,omitempty"` // k8s-logs 目标：pod 名 / deploy/<name> / deployment/<name>（app-label 自动解析）
+	Kind      string `json:"kind,omitempty"` // k8s-logs 目标类型提示：pod（默认）| deployment（按 app=<name> 解析）
 	Resource  string `json:"resource,omitempty"`
 	Container string `json:"container,omitempty"`
 	Tail      string `json:"tail,omitempty"`
@@ -125,7 +127,64 @@ func KubeconfigPathFromEnv() string {
 	return home + "/.kube/config"
 }
 
+// deploymentRef 拆出 deploy/<name>、deployment/<name> 前缀写法；返回 (名, 是否 deployment)。
+func deploymentRef(name string) (string, bool) {
+	for _, pre := range []string{"deploy/", "deployment/", "deployments/"} {
+		if strings.HasPrefix(name, pre) && len(name) > len(pre) {
+			return name[len(pre):], true
+		}
+	}
+	return name, false
+}
+
+// resolveDeploymentPod 按 app=<name> label 取 deployment 的最新可用 pod：
+// kubectl get pods -l app=<name>（argv，不经 shell），json 解析后取首个 phase=Running 的 pod。
+func resolveDeploymentPod(ctx context.Context, kc, ns, name, contextArg string) (string, error) {
+	args := []string{"--kubeconfig=" + kc, "--namespace=" + ns}
+	if contextArg != "" {
+		args = append(args, "--context="+contextArg)
+	}
+	args = append(args, "get", "pods", "-l", "app="+name, "-o", "json")
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "kubectl", args...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("k8s-logs: 解析 deployment %s pod 失败: %s", name, msg)
+	}
+	var pl PodList
+	if err := json.Unmarshal(stdout.Bytes(), &pl); err != nil {
+		return "", fmt.Errorf("k8s-logs: 解析 kubectl get pods 输出失败: %w", err)
+	}
+	for _, it := range pl.Items {
+		if it.Status.Phase == "Running" {
+			return it.Metadata.Name, nil
+		}
+	}
+	if len(pl.Items) > 0 {
+		return pl.Items[0].Metadata.Name, nil // 无 Running 时退回首个，仍给明确语义
+	}
+	return "", fmt.Errorf("k8s-logs: namespace=%s 下未找到 app=%s 的 pod", ns, name)
+}
+
+// PodList kubectl get pods -o json 所需最小字段。
+type PodList struct {
+	Items []struct {
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+		Status struct {
+			Phase string `json:"phase"`
+		} `json:"status"`
+	} `json:"items"`
+}
+
 // k8sLogs cli 通道落地：kubectl --kubeconfig=<env 注入路径> logs argv（不经 shell）。
+// name 支持 pod 名、deploy/<name>、deployment/<name>，或 kind=deployment 时按 app=<name> 解析；
 // stdout 原样返回；stderr/exit≠0 一律 error。
 func k8sLogs(ctx context.Context, p Params) ([]byte, error) {
 	kc := KubeconfigPathFromEnv()
@@ -139,6 +198,18 @@ func k8sLogs(ctx context.Context, p Params) ([]byte, error) {
 	ns := p.Namespace
 	if ns == "" {
 		ns = "default"
+	}
+	// deployment/app-label 解析：deploy/<name> 前缀写法，或显式 kind=deployment。
+	ref, isDeploy := deploymentRef(name)
+	if !isDeploy && strings.EqualFold(p.Kind, "deployment") {
+		isDeploy = true
+	}
+	if isDeploy {
+		resolved, err := resolveDeploymentPod(ctx, kc, ns, ref, p.Context)
+		if err != nil {
+			return nil, err
+		}
+		name = resolved
 	}
 	args := []string{"--kubeconfig=" + kc, "--namespace=" + ns}
 	if p.Context != "" {

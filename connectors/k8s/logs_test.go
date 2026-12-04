@@ -80,3 +80,44 @@ func TestK8sLogsFollowRejected(t *testing.T) {
 		t.Fatal("follow=true 应显式拒绝")
 	}
 }
+
+// TestK8sLogsDeploymentIntegration 用 deployment 名（而非 pod 名）取日志：
+// name=deploy/cored 触发 app-label 解析，断言解析出的 pod 日志非空。
+func TestK8sLogsDeploymentIntegration(t *testing.T) {
+	integrationEnabled(t)
+	out, err := InvokeConfig(context.Background(), ChannelCLI, "k8s-logs", Params{
+		Name:      "deploy/cored",
+		Namespace: "service",
+		Tail:      "50",
+	})
+	if err != nil {
+		t.Fatalf("k8s-logs(deploy/cored) 失败: %v", err)
+	}
+	logs := strings.TrimSpace(string(out))
+	if logs == "" {
+		t.Fatal("k8s-logs(deploy/cored) 返回空")
+	}
+	lines := strings.Split(logs, "\n")
+	t.Logf("deploy/cored 解析成功，日志行数=%d 前 5 行：", len(lines))
+	for i := 0; i < len(lines) && i < 5; i++ {
+		t.Logf("  %s", lines[i])
+	}
+}
+
+// TestK8sLogsDeploymentKindParam 覆盖 kind=deployment 显式参数路径（name=cored 无前缀）。
+func TestK8sLogsDeploymentKindParam(t *testing.T) {
+	integrationEnabled(t)
+	out, err := InvokeConfig(context.Background(), ChannelCLI, "k8s-logs", Params{
+		Name:      "cored",
+		Kind:      "deployment",
+		Namespace: "service",
+		Tail:      "20",
+	})
+	if err != nil {
+		t.Fatalf("k8s-logs(kind=deployment) 失败: %v", err)
+	}
+	if strings.TrimSpace(string(out)) == "" {
+		t.Fatal("k8s-logs(kind=deployment) 返回空")
+	}
+	t.Logf("kind=deployment name=cored 取到日志 %d 字节", len(out))
+}
