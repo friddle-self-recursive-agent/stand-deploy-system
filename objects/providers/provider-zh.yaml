@@ -1,0 +1,22 @@
+# Provider zh —— 云主机（22 端口拒绝，仅 2222 可达）
+apiVersion: core/v1
+kind: Provider
+metadata:
+  name: zh
+  scope: global
+  labels:
+    systemGroup: cloud-test
+spec:
+  kind: ssh
+  trustLevel: external
+  auth:
+    scheme: ssh-key
+    account: root
+    secret:
+      source: "secret:deploy/ssh-zh-key"
+      rotation: 90d
+  config:
+    host: <ssh-host-3>
+    port: 2222
+    hostname: iZwz9az3estdco8rm3oon9Z
+  connector: connectops-ssh

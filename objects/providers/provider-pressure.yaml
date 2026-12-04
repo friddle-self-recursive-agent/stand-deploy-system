@@ -1,0 +1,22 @@
+# Provider pressure —— 压测机（仅 2222 可达）
+apiVersion: core/v1
+kind: Provider
+metadata:
+  name: pressure
+  scope: global
+  labels:
+    systemGroup: cloud-test
+spec:
+  kind: ssh
+  trustLevel: external
+  auth:
+    scheme: ssh-key
+    account: root
+    secret:
+      source: "secret:deploy/ssh-pressure-key"
+      rotation: 90d
+  config:
+    host: <ssh-host-1>
+    port: 2222
+    hostname: test000001
+  connector: connectops-ssh

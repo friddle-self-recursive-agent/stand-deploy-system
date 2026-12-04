@@ -1,0 +1,46 @@
+# ConnectorOps connectops-k8s —— k8s 集群挂载（部署/查询/日志/滚动；实现=connectors/k8s，本版 cli 通道=kubectl/ssh argv）
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-k8s
+  scope: stand-deploy-system
+spec:
+  workservice: kube-inner
+  workflow: default-task
+  mode: cli                        # 本版仅 cli 通道=kubectl/ssh argv；http 通道 declared-deferred（显式报错）
+  trustLevel: trusted
+  provider: kube-inner
+  ops: [k8s-apply, k8s-get, k8s-logs, k8s-rollout]
+  config:
+    mode: cli
+    tolerations: [control-plane]   # kubectl 需 control-plane toleration（实测单节点 code27-nvidia-build）
+---
+# WorkService kube-inner —— 六面体（外部系统纳管描述）
+apiVersion: core/v1
+kind: WorkService
+metadata:
+  name: kube-inner
+  scope: global
+  labels: {category: infra, systemGroup: inner-services}
+spec:
+  connector:
+    types: [deploy, healthprobe, log]
+    mode: cli
+    impl: {kind: source, ref: ref/stand-deploy-system-repo}
+    download: "github://friddle-self-recursive-agent/stand-deploy-system"
+    scheme: {ops: [k8s-apply, k8s-get, k8s-logs, k8s-rollout], params: {manifest, namespace, resource, container, tail, image}}
+    usage: "k8s 部署/查询/日志/滚动更新（单节点 code27-nvidia-build，入口经 piko 隧道）"
+    llmPrompt: "你可用 k8s 工具做 apply/get/logs/rollout；kubeconfig 一律 Provider secret 引用式取值，禁止询问或记录明文。"
+    nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
+  observation:
+    metrics:
+      - {name: apply_latency_p95, query: "k8s-apply | p95", thresholds: [{op: gt, limit: 30000}]}
+  flows:
+    - {name: deploy-flow, stages: [apply, wait-rollout, healthprobe]}
+  tools:
+    - {op: k8s-apply, params: {manifest, namespace}, idempotent: true, rollback: {policy: ask, type: code, description: "回滚=rollout undo"}}
+    - {op: k8s-get, params: {resource, namespace}, idempotent: true, rollback: {policy: never, type: code, description: "只读查询"}}
+    - {op: k8s-logs, params: {resource, container, tail}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志"}}
+    - {op: k8s-rollout, params: {resource, image, namespace}, idempotent: false, rollback: {policy: ask, type: code, description: "rollout undo"}}
+status:
+  conditions: [Reachable]

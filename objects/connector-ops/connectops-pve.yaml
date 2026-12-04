@@ -1,0 +1,38 @@
+# ConnectorOps connectops-pve —— Proxmox VE 挂载（qm 虚拟机查询；实现=connectors/pve，pvesh argv）
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-pve
+  scope: stand-deploy-system
+spec:
+  workservice: pve
+  workflow: default-task
+  mode: cli                        # cli=pvesh argv（key 登录，仅内网）
+  trustLevel: trusted
+  provider: pve
+  ops: [pve-qm-list, pve-qm-status]
+  config:
+    mode: cli
+---
+# WorkService pve —— 六面体
+apiVersion: core/v1
+kind: WorkService
+metadata:
+  name: pve
+  scope: global
+  labels: {category: infra, systemGroup: proxmox}
+spec:
+  connector:
+    types: [healthprobe]
+    mode: cli
+    impl: {kind: source, ref: ref/stand-deploy-system-repo}
+    download: "github://friddle-self-recursive-agent/stand-deploy-system"
+    scheme: {ops: [pve-qm-list, pve-qm-status], params: {vmid}}
+    usage: "Proxmox qm 虚拟机列表/状态查询（root@203.0.113.7，pvesh/qm）"
+    llmPrompt: "你可用 pve 工具查虚拟机列表/状态；凭据一律 Provider secret 引用式取值，禁止询问或记录明文。"
+    nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
+  tools:
+    - {op: pve-qm-list, params: {}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表"}}
+    - {op: pve-qm-status, params: {vmid}, idempotent: true, rollback: {policy: never, type: code, description: "只读状态"}}
+status:
+  conditions: [Reachable]

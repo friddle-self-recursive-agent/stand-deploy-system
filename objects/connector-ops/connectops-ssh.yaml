@@ -1,0 +1,39 @@
+# ConnectorOps connectops-ssh —— ssh 主机挂载（命令执行/连通探针；实现=connectors/ssh）
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-ssh
+  scope: stand-deploy-system
+spec:
+  workservice: ssh-hosts
+  workflow: default-task
+  mode: cli                        # cli=ssh argv（key 登录）
+  trustLevel: external
+  provider: zh                     # 默认 provider 示例；zhtest/pressure 同构
+  ops: [ssh-run, ssh-ping]
+  config:
+    mode: cli
+    port: 2222                     # cloud-test 组仅 2222 可达（22 拒绝）
+---
+# WorkService ssh-hosts —— 六面体（zhtest/zh/pressure 抽象面）
+apiVersion: core/v1
+kind: WorkService
+metadata:
+  name: ssh-hosts
+  scope: global
+  labels: {category: infra, systemGroup: cloud-test}
+spec:
+  connector:
+    types: [deploy, healthprobe]
+    mode: cli
+    impl: {kind: source, ref: ref/stand-deploy-system-repo}
+    download: "github://friddle-self-recursive-agent/stand-deploy-system"
+    scheme: {ops: [ssh-run, ssh-ping], params: {command, host, port}}
+    usage: "ssh 主机命令执行与连通探针（cloud-test 组，仅 2222 端口）"
+    llmPrompt: "你可用 ssh 工具跑命令/ping；key 一律 Provider secret 引用式取值，禁止询问或记录明文。"
+    nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
+  tools:
+    - {op: ssh-run, params: {command}, idempotent: false, rollback: {policy: never, type: irreversible, description: "任意命令执行无回滚——调用方负责"}}
+    - {op: ssh-ping, params: {}, idempotent: true, rollback: {policy: never, type: code, description: "只读连通探针"}}
+status:
+  conditions: [Reachable]

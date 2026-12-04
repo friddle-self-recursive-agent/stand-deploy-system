@@ -1,0 +1,42 @@
+# ConnectorOps connectops-docker —— docker 主机挂载（经 ssh argv 驱动 docker CLI；实现=connectors/docker）
+apiVersion: core/v1
+kind: ConnectorOps
+metadata:
+  name: connectops-docker
+  scope: stand-deploy-system
+spec:
+  workservice: inner-dockerd
+  workflow: default-task
+  mode: cli                        # cli=ssh root@host -p port docker ...
+  trustLevel: trusted
+  provider: inner-dockerd
+  ops: [docker-ps, docker-logs, docker-restart, docker-exec]
+  config:
+    mode: cli
+---
+# WorkService inner-dockerd —— 六面体
+apiVersion: core/v1
+kind: WorkService
+metadata:
+  name: inner-dockerd
+  scope: global
+  labels: {category: infra, systemGroup: inner-services}
+spec:
+  connector:
+    types: [deploy, healthprobe, log]
+    mode: cli
+    impl: {kind: source, ref: ref/stand-deploy-system-repo}
+    download: "github://friddle-self-recursive-agent/stand-deploy-system"
+    scheme: {ops: [docker-ps, docker-logs, docker-restart, docker-exec], params: {container, tail, command, image}}
+    usage: "中枢机 dockerd 容器管理（203.0.113.12，ssh 2222 key 登录）"
+    llmPrompt: "你可用 docker 工具做 ps/logs/restart/exec；ssh key 一律 Provider secret 引用式取值，禁止询问或记录明文。"
+    nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
+  flows:
+    - {name: restart-flow, stages: [ps, restart, healthprobe]}
+  tools:
+    - {op: docker-ps, params: {}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表"}}
+    - {op: docker-logs, params: {container, tail}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志"}}
+    - {op: docker-restart, params: {container}, idempotent: true, rollback: {policy: ask, type: code, description: "重启可再执行一次恢复"}}
+    - {op: docker-exec, params: {container, command}, idempotent: false, rollback: {policy: never, type: irreversible, description: "任意命令执行无回滚——调用方负责"}}
+status:
+  conditions: [Reachable]

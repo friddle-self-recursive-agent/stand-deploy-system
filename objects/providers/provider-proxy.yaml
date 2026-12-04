@@ -1,0 +1,15 @@
+# Provider proxy —— 网络出口代理（network=网络出口类 provider）
+apiVersion: core/v1
+kind: Provider
+metadata:
+  name: proxy
+  scope: global
+  labels:
+    systemGroup: infra
+spec:
+  kind: network
+  auth:
+    scheme: none
+  config:
+    proxy: "http://203.0.113.14:7890"
+  connector: ""

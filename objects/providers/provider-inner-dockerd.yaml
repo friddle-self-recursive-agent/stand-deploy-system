@@ -1,0 +1,24 @@
+# Provider inner-dockerd —— 中枢机 203.0.113.12 docker（hostname inner-service；OneDev 6610；ssh 2222 key 登录）
+apiVersion: core/v1
+kind: Provider
+metadata:
+  name: inner-dockerd
+  scope: global
+  labels:
+    systemGroup: inner-services
+spec:
+  kind: docker
+  trustLevel: trusted
+  auth:
+    scheme: ssh-key
+    account: root
+    secret:
+      source: "secret:deploy/ssh-inner-key"
+      rotation: 90d
+  config:
+    host: 203.0.113.12
+    port: 2222
+    hostname: inner-service
+    dockerHost: unix:///var/run/docker.sock       # dockerd 在本机
+    extra: {onedev-port: 6610}
+  connector: connectops-docker
