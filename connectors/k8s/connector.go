@@ -7,9 +7,13 @@
 package k8s
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"strings"
 )
 
 // TypeName 注册名。
@@ -31,9 +35,13 @@ var ErrHTTPDeferred = errors.New("connectops-k8s: http 通道 declared-deferred�
 type Params struct {
 	Manifest  string `json:"manifest,omitempty"`
 	Namespace string `json:"namespace,omitempty"`
+	Name      string `json:"name,omitempty"` // k8s-logs 目标 pod 名（resource 可作别名）
 	Resource  string `json:"resource,omitempty"`
 	Container string `json:"container,omitempty"`
 	Tail      string `json:"tail,omitempty"`
+	Since     string `json:"since,omitempty"`
+	Follow    bool   `json:"follow,omitempty"`
+	Context   string `json:"context,omitempty"`
 	Image     string `json:"image,omitempty"`
 }
 
@@ -45,9 +53,13 @@ func (p Params) Validate(op string) error {
 			return fmt.Errorf("k8s-apply 需要 manifest")
 		}
 	case "k8s-get", "k8s-logs", "k8s-rollout":
-		if p.Resource == "" {
-			return fmt.Errorf("%s 需要 resource", op)
+		if p.Resource == "" && p.Name == "" {
+			return fmt.Errorf("%s 需要 resource（或 name）", op)
 		}
+	}
+	if op == "k8s-logs" && p.Follow {
+		// 本版 cli 通道 follow 会阻塞调用方（devops 拉取式读日志），显式拒绝。
+		return fmt.Errorf("k8s-logs: follow=true 会阻塞调用方，本版仅支持 follow=false")
 	}
 	return nil
 }
@@ -84,11 +96,74 @@ func InvokeConfig(ctx context.Context, channel, op string, p Params) ([]byte, er
 	}
 	switch channel {
 	case ChannelCLI:
-		// TODO(落地轮): kubectl --kubeconfig=<secret 引用注入> argv 经 ssh 隧道执行
-		return nil, fmt.Errorf("connectops-k8s %s(cli): kubectl argv 实现待落地轮", op)
+		switch op {
+		case "k8s-logs":
+			return k8sLogs(ctx, p)
+		default:
+			return nil, fmt.Errorf("connectops-k8s %s(cli): kubectl argv 实现待落地轮", op)
+		}
 	case ChannelHTTP:
 		return nil, ErrHTTPDeferred
 	default:
 		return nil, fmt.Errorf("未知通道 %q（仅支持 cli|http）", channel)
 	}
+}
+
+// KubeconfigPathFromEnv kubeconfig 路径取值：仅经环境变量注入，零明文。
+// 依次取 KUBECONFIG_PATH、KUBECONFIG，均未设置时回退 ~/.kube/config。
+func KubeconfigPathFromEnv() string {
+	if v := os.Getenv("KUBECONFIG_PATH"); v != "" {
+		return v
+	}
+	if v := os.Getenv("KUBECONFIG"); v != "" {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return home + "/.kube/config"
+}
+
+// k8sLogs cli 通道落地：kubectl --kubeconfig=<env 注入路径> logs argv（不经 shell）。
+// stdout 原样返回；stderr/exit≠0 一律 error。
+func k8sLogs(ctx context.Context, p Params) ([]byte, error) {
+	kc := KubeconfigPathFromEnv()
+	if kc == "" {
+		return nil, fmt.Errorf("k8s-logs: kubeconfig 路径未注入（设 KUBECONFIG_PATH 或 KUBECONFIG）")
+	}
+	name := p.Name
+	if name == "" {
+		name = p.Resource
+	}
+	ns := p.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	args := []string{"--kubeconfig=" + kc, "--namespace=" + ns}
+	if p.Context != "" {
+		args = append(args, "--context="+p.Context)
+	}
+	args = append(args, "logs", name)
+	if p.Container != "" {
+		args = append(args, "-c", p.Container)
+	}
+	if p.Tail != "" {
+		args = append(args, "--tail="+p.Tail)
+	}
+	if p.Since != "" {
+		args = append(args, "--since="+p.Since)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "kubectl", args...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, fmt.Errorf("k8s-logs: kubectl 失败: %s", msg)
+	}
+	return stdout.Bytes(), nil
 }
