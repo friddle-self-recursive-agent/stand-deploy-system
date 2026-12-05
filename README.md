@@ -11,7 +11,9 @@ system.yaml                 # ServiceDesc（serviceGroup: inner-services，纯�
 docs/{goal,desc}.md         # 目标 + 描述（含真实 targets 台账）
 objects/providers/          # 每个 target 一份 Provider（引用式取值）
 objects/connector-ops/      # k8s / docker / ssh / pve 四份 ConnectorOps+WorkService
-connectors/{k8s,docker,ssh,pve}/  # Go OpsConnector 骨架（cli 通道 argv；http declared-deferred）
+connectors/{k8s,docker,ssh,pve}/  # Go OpsConnector 实现（cli 通道 argv 全 op 落地；http declared-deferred）
+cmd/deployctl/              # CLI binary，子命令与 op 一一对应
+docs/connector.md           # Ops cli|http 双通道决策表（规则 11）
 interfaces/README.md        # deploy-executor 契约说明
 ```
 
@@ -50,4 +52,6 @@ interfaces/README.md        # deploy-executor 契约说明
 - kube-inner 需 toleration control-plane（单节点即 control-plane）。
 - zh / pressure 仅 2222 端口可达（22 拒绝）。
 - pve 仅内网可达（203.0.113.7）。
-- 四个 connector 均为骨架：cli 通道协议实现待落地轮，http 通道 declared-deferred 显式报错。
+- 十二个 op 全部 cli 通道真实落地（docs/connector.md 决策表）；http 通道 declared-deferred 显式报错。
+- k8s-logs follow=true 显式拒绝（拉取式读日志，不阻塞调用方）；docker-exec 为 sh -c 非交互，TTY 会话留待 http pod。
+- cli 入口：`go build ./cmd/deployctl && deployctl <op> [flags]`（kubeconfig/ssh 目标经环境变量注入，零明文）。

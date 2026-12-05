@@ -1,6 +1,6 @@
-// Package k8s —— connectops-k8s：k8s 集群工具调用域 OpsConnector 骨架。
-// 定义与代码同仓（connector.md 规则 12）；本版 cli 通道=kubectl/ssh argv（经 piko 隧道入口），
-// http 通道 declared-deferred：显式报错，不静默降级。
+// Package k8s —— connectops-k8s：k8s 集群工具调用域 OpsConnector。
+// 定义与代码同仓（connector.md 规则 12）；cli 通道=kubectl argv（kubeconfig 经环境变量注入），
+// http 通道 declared-deferred：显式报错，不静默降级（决策见 docs/connector.md）。
 // kubeconfig 一律 Provider secret 引用式取值（环境变量注入），实现侧零明文。
 // 实测台账：apiserver https://203.0.113.200:6443（隧道入口 203.0.113.12:6443），
 // 单节点 code27-nvidia-build，kubectl 必须带 control-plane toleration。
@@ -34,7 +34,8 @@ var ErrHTTPDeferred = errors.New("connectops-k8s: http 通道 declared-deferred�
 
 // Params op 入参（schema 见 objects/connector-ops/connectops-k8s.yaml tools.params）。
 type Params struct {
-	Manifest  string `json:"manifest,omitempty"`
+	Manifest  string `json:"manifest,omitempty"`  // k8s-apply：inline YAML/JSON 文本
+	File      string `json:"file,omitempty"`      // k8s-apply：manifest 文件路径（manifest 为空时用）
 	Namespace string `json:"namespace,omitempty"`
 	Name      string `json:"name,omitempty"` // k8s-logs 目标：pod 名 / deploy/<name> / deployment/<name>（app-label 自动解析）
 	Kind      string `json:"kind,omitempty"` // k8s-logs 目标类型提示：pod（默认）| deployment（按 app=<name> 解析）
@@ -45,18 +46,27 @@ type Params struct {
 	Follow    bool   `json:"follow,omitempty"`
 	Context   string `json:"context,omitempty"`
 	Image     string `json:"image,omitempty"`
+	Output    string `json:"output,omitempty"` // k8s-get 输出格式：json（默认）|yaml|wide|name
+	Action    string `json:"action,omitempty"` // k8s-rollout 子动作：status（默认）|undo|restart
 }
 
-// Validate 参数校验（骨架：具体判据随协议实现落地）。
+// Validate 参数校验。
 func (p Params) Validate(op string) error {
 	switch op {
 	case "k8s-apply":
-		if p.Manifest == "" {
-			return fmt.Errorf("k8s-apply 需要 manifest")
+		if p.Manifest == "" && p.File == "" {
+			return fmt.Errorf("k8s-apply 需要 manifest（inline 文本）或 file（manifest 路径）")
 		}
-	case "k8s-get", "k8s-logs", "k8s-rollout":
+	case "k8s-get":
+		if p.Resource == "" {
+			return fmt.Errorf("k8s-get 需要 resource")
+		}
+	case "k8s-logs", "k8s-rollout":
 		if p.Resource == "" && p.Name == "" {
 			return fmt.Errorf("%s 需要 resource（或 name）", op)
+		}
+		if a := p.Action; a != "" && a != "status" && a != "undo" && a != "restart" {
+			return fmt.Errorf("k8s-rollout: 非法 action %q（status|undo|restart）", a)
 		}
 	}
 	if op == "k8s-logs" && p.Follow {
@@ -85,10 +95,15 @@ func Invoke(op string, p Params) ([]byte, error) {
 	return InvokeConfig(context.Background(), ChannelFromEnv(), op, p)
 }
 
-// ChannelFromEnv 通道选择（骨架：K8S_CHANNEL，默认 cli）。
-func ChannelFromEnv() string { return ChannelCLI }
+// ChannelFromEnv 通道选择：K8S_CHANNEL 决定，默认 cli（http declared-deferred）。
+func ChannelFromEnv() string {
+	if v := os.Getenv("K8S_CHANNEL"); v != "" {
+		return v
+	}
+	return ChannelCLI
+}
 
-// InvokeConfig 显式配置执行（骨架：协议实现待落地轮，cli 通道走 kubectl/ssh argv）。
+// InvokeConfig 显式配置执行（cli 通道=kubectl argv，不经 shell；http 通道显式报错）。
 func InvokeConfig(ctx context.Context, channel, op string, p Params) ([]byte, error) {
 	if !hasOp(op) {
 		return nil, fmt.Errorf("op %s 不在 %s 声明集 %v", op, TypeName, Ops())
@@ -101,9 +116,14 @@ func InvokeConfig(ctx context.Context, channel, op string, p Params) ([]byte, er
 		switch op {
 		case "k8s-logs":
 			return k8sLogs(ctx, p)
-		default:
-			return nil, fmt.Errorf("connectops-k8s %s(cli): kubectl argv 实现待落地轮", op)
+		case "k8s-apply":
+			return k8sApply(ctx, p)
+		case "k8s-get":
+			return k8sGet(ctx, p)
+		case "k8s-rollout":
+			return k8sRollout(ctx, p)
 		}
+		return nil, fmt.Errorf("connectops-k8s %s(cli): 未实现", op)
 	case ChannelHTTP:
 		return nil, ErrHTTPDeferred
 	default:
@@ -237,4 +257,116 @@ func k8sLogs(ctx context.Context, p Params) ([]byte, error) {
 		return nil, fmt.Errorf("k8s-logs: kubectl 失败: %s", msg)
 	}
 	return stdout.Bytes(), nil
+}
+
+// baseArgs 组装公共 kubectl 前缀：--kubeconfig（env 注入路径）+ namespace/context。
+func baseArgs(kc, ns, contextArg string) []string {
+	args := []string{"--kubeconfig=" + kc, "--namespace=" + ns}
+	if contextArg != "" {
+		args = append(args, "--context="+contextArg)
+	}
+	return args
+}
+
+// kubectlRun 执行一次 kubectl argv（不经 shell）；stdin 非空则喂入。
+// stdout 原样返回；exit≠0 时以 stderr（回退 err.Error()）报错。
+func kubectlRun(ctx context.Context, argv []string, stdin []byte) ([]byte, error) {
+	var stdout, stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "kubectl", argv...)
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if len(stdin) > 0 {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, fmt.Errorf("kubectl 失败: %s", msg)
+	}
+	return stdout.Bytes(), nil
+}
+
+// k8sApply cli 通道：kubectl apply -f <file> 或 apply -f -（manifest inline 经 stdin）。
+func k8sApply(ctx context.Context, p Params) ([]byte, error) {
+	kc := KubeconfigPathFromEnv()
+	if kc == "" {
+		return nil, fmt.Errorf("k8s-apply: kubeconfig 路径未注入（设 KUBECONFIG_PATH 或 KUBECONFIG）")
+	}
+	ns := p.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	args := baseArgs(kc, ns, p.Context)
+	var stdin []byte
+	if p.File != "" {
+		args = append(args, "apply", "-f", p.File)
+	} else {
+		args = append(args, "apply", "-f", "-")
+		stdin = []byte(p.Manifest)
+	}
+	out, err := kubectlRun(ctx, args, stdin)
+	if err != nil {
+		return nil, fmt.Errorf("k8s-apply: %w", err)
+	}
+	return out, nil
+}
+
+// k8sGet cli 通道：kubectl get <resource> [-o <output>]（output 默认 json，机读友好）。
+// resource 支持带名字写法（如 deploy/cored、pods/<name>），kubectl 原样透传。
+func k8sGet(ctx context.Context, p Params) ([]byte, error) {
+	kc := KubeconfigPathFromEnv()
+	if kc == "" {
+		return nil, fmt.Errorf("k8s-get: kubeconfig 路径未注入（设 KUBECONFIG_PATH 或 KUBECONFIG）")
+	}
+	ns := p.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	outFmt := p.Output
+	if outFmt == "" {
+		outFmt = "json"
+	}
+	switch outFmt {
+	case "json", "yaml", "wide", "name", "jsonpath":
+	default:
+		return nil, fmt.Errorf("k8s-get: 非法 output %q（json|yaml|wide|name|jsonpath）", outFmt)
+	}
+	args := baseArgs(kc, ns, p.Context)
+	args = append(args, "get", p.Resource, "-o", outFmt)
+	out, err := kubectlRun(ctx, args, nil)
+	if err != nil {
+		return nil, fmt.Errorf("k8s-get: %w", err)
+	}
+	return out, nil
+}
+
+// k8sRollout cli 通道：kubectl rollout <action> <resource>。
+// action：status（默认，等待滚动完成）/ undo（回滚上一版本）/ restart（重启工作负载）；
+// image 参数留给调用方先经 k8s-apply 换版本——本 op 只做 rollout 语义动作。
+func k8sRollout(ctx context.Context, p Params) ([]byte, error) {
+	kc := KubeconfigPathFromEnv()
+	if kc == "" {
+		return nil, fmt.Errorf("k8s-rollout: kubeconfig 路径未注入（设 KUBECONFIG_PATH 或 KUBECONFIG）")
+	}
+	ns := p.Namespace
+	if ns == "" {
+		ns = "default"
+	}
+	target := p.Resource
+	if target == "" {
+		target = p.Name
+	}
+	action := p.Action
+	if action == "" {
+		action = "status"
+	}
+	args := baseArgs(kc, ns, p.Context)
+	args = append(args, "rollout", action, target)
+	out, err := kubectlRun(ctx, args, nil)
+	if err != nil {
+		return nil, fmt.Errorf("k8s-rollout: %w", err)
+	}
+	return out, nil
 }

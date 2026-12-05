@@ -1,7 +1,7 @@
 package k8s
 
 // 真实集成测试：K8S_LOGS_INTEGRATION=1 时跑，走本机 kubeconfig（KUBECONFIG_PATH 注入），
-// 取 namespace=service 的 cored deployment 日志，断言非空且含真实日志行。无该开关时 t.Skip。
+// 取 namespace=fio 的 cored deployment 日志，断言非空且含真实日志行。无该开关时 t.Skip。
 
 import (
 	"context"
@@ -21,14 +21,14 @@ func integrationEnabled(t *testing.T) {
 // resolveCoredPod 用 kubectl get pods -l app=cored -o jsonpath 找一个真实 pod 名。
 func resolveCoredPod(t *testing.T, kc string) string {
 	t.Helper()
-	out, err := exec.Command("kubectl", "--kubeconfig="+kc, "--namespace=service",
+	out, err := exec.Command("kubectl", "--kubeconfig="+kc, "--namespace=fio",
 		"get", "pods", "-l", "app=cored", "-o", "jsonpath={.items[0].metadata.name}").CombinedOutput()
 	if err != nil {
 		t.Fatalf("kubectl get pods 失败: %v\n%s", err, out)
 	}
 	name := strings.TrimSpace(string(out))
 	if name == "" {
-		t.Fatal("namespace=service 下没有 app=cored pod，集成测试前置不满足")
+		t.Fatal("namespace=fio 下没有 app=cored pod，集成测试前置不满足")
 	}
 	return name
 }
@@ -43,7 +43,7 @@ func TestK8sLogsIntegration(t *testing.T) {
 
 	out, err := InvokeConfig(context.Background(), ChannelCLI, "k8s-logs", Params{
 		Name:      pod,
-		Namespace: "service",
+		Namespace: "fio",
 		Tail:      "50",
 	})
 	if err != nil {
@@ -87,7 +87,7 @@ func TestK8sLogsDeploymentIntegration(t *testing.T) {
 	integrationEnabled(t)
 	out, err := InvokeConfig(context.Background(), ChannelCLI, "k8s-logs", Params{
 		Name:      "deploy/cored",
-		Namespace: "service",
+		Namespace: "fio",
 		Tail:      "50",
 	})
 	if err != nil {
@@ -110,7 +110,7 @@ func TestK8sLogsDeploymentKindParam(t *testing.T) {
 	out, err := InvokeConfig(context.Background(), ChannelCLI, "k8s-logs", Params{
 		Name:      "cored",
 		Kind:      "deployment",
-		Namespace: "service",
+		Namespace: "fio",
 		Tail:      "20",
 	})
 	if err != nil {

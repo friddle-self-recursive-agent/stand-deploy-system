@@ -7,13 +7,14 @@ metadata:
 spec:
   workservice: kube-inner
   workflow: default-task
-  mode: cli                        # 本版仅 cli 通道=kubectl/ssh argv；http 通道 declared-deferred（显式报错）
+  mode: cli                        # 全 op 走 cli=kubectl argv（决策表见 docs/connector.md）；http declared-deferred 显式报错
   trustLevel: trusted
   provider: kube-inner
   ops: [k8s-apply, k8s-get, k8s-logs, k8s-rollout]
   config:
     mode: cli
     tolerations: [control-plane]   # kubectl 需 control-plane toleration（实测单节点 code27-nvidia-build）
+    kubeconfig: env:KUBECONFIG_PATH # 引用式取值，零明文
 ---
 # WorkService kube-inner —— 六面体（外部系统纳管描述）
 apiVersion: core/v1
@@ -28,7 +29,7 @@ spec:
     mode: cli
     impl: {kind: source, ref: ref/stand-deploy-system-repo}
     download: "github://friddle-self-recursive-agent/stand-deploy-system"
-    scheme: {ops: [k8s-apply, k8s-get, k8s-logs, k8s-rollout], params: {manifest, namespace, resource, container, tail, image}}
+    scheme: {ops: [k8s-apply, k8s-get, k8s-logs, k8s-rollout], params: {manifest, file, namespace, resource, name, kind, container, tail, since, output, action, context}}
     usage: "k8s 部署/查询/日志/滚动更新（单节点 code27-nvidia-build，入口经 piko 隧道）"
     llmPrompt: "你可用 k8s 工具做 apply/get/logs/rollout；kubeconfig 一律 Provider secret 引用式取值，禁止询问或记录明文。"
     nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
@@ -38,9 +39,9 @@ spec:
   flows:
     - {name: deploy-flow, stages: [apply, wait-rollout, healthprobe]}
   tools:
-    - {op: k8s-apply, params: {manifest, namespace}, idempotent: true, rollback: {policy: ask, type: code, description: "回滚=rollout undo"}}
-    - {op: k8s-get, params: {resource, namespace}, idempotent: true, rollback: {policy: never, type: code, description: "只读查询"}}
-    - {op: k8s-logs, params: {resource, container, tail}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志"}}
-    - {op: k8s-rollout, params: {resource, image, namespace}, idempotent: false, rollback: {policy: ask, type: code, description: "rollout undo"}}
+    - {op: k8s-apply, params: {manifest, file, namespace, context}, idempotent: true, rollback: {policy: ask, type: code, description: "回滚=rollout undo"}}
+    - {op: k8s-get, params: {resource, namespace, output, context}, idempotent: true, rollback: {policy: never, type: code, description: "只读查询。output 默认 json（机读），支持 yaml|wide|name"}}
+    - {op: k8s-logs, params: {name, kind, resource, namespace, container, tail, since, context}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志。name 支持 pod 名/deploy/<n>（app-label 解析）；follow=true 显式拒绝（拉取式读日志，不阻塞调用方）"}}
+    - {op: k8s-rollout, params: {resource, action, namespace, context}, idempotent: false, rollback: {policy: ask, type: code, description: "action=status（默认，等待滚动完成）|undo（回滚上一版）|restart；换镜像版本先走 k8s-apply"}}
 status:
   conditions: [Reachable]

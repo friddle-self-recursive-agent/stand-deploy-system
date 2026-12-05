@@ -27,16 +27,16 @@ spec:
     mode: cli
     impl: {kind: source, ref: ref/stand-deploy-system-repo}
     download: "github://friddle-self-recursive-agent/stand-deploy-system"
-    scheme: {ops: [docker-ps, docker-logs, docker-restart, docker-exec], params: {container, tail, command, image}}
+    scheme: {ops: [docker-ps, docker-logs, docker-restart, docker-exec], params: {container, tail, command, all, host, port, user, keyFile}}
     usage: "中枢机 dockerd 容器管理（203.0.113.12，ssh 2222 key 登录）"
     llmPrompt: "你可用 docker 工具做 ps/logs/restart/exec；ssh key 一律 Provider secret 引用式取值，禁止询问或记录明文。"
     nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
   flows:
     - {name: restart-flow, stages: [ps, restart, healthprobe]}
   tools:
-    - {op: docker-ps, params: {}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表"}}
+    - {op: docker-ps, params: {host, port, user, keyFile, all}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表。每容器一行 JSON（--format {{json .}} --no-trunc）；all=true 含停止容器"}}
     - {op: docker-logs, params: {container, tail, host, port, user, keyFile}, idempotent: true, rollback: {policy: never, type: code, description: "只读日志。host/port/user 缺省经 DOCKER_SSH_HOST/PORT/USER 环境变量注入（port 默认 22/user 默认 root）；keyFile=私钥路径（部署侧注入，零明文）；stderr 回退约定：exit=0 且 stdout 空 → 取 stderr（docker 把容器 stderr 日志写远端 stderr）"}}
-    - {op: docker-restart, params: {container}, idempotent: true, rollback: {policy: ask, type: code, description: "重启可再执行一次恢复"}}
-    - {op: docker-exec, params: {container, command}, idempotent: false, rollback: {policy: never, type: irreversible, description: "任意命令执行无回滚——调用方负责"}}
+    - {op: docker-restart, params: {container, host, port, user, keyFile}, idempotent: true, rollback: {policy: ask, type: code, description: "重启可再执行一次恢复"}}
+    - {op: docker-exec, params: {container, command, host, port, user, keyFile}, idempotent: false, rollback: {policy: never, type: irreversible, description: "任意命令执行无回滚——调用方负责。载体=sh -c 非交互；交互式 TTY 会话未来才升级 http pod（docs/connector.md）"}}
 status:
   conditions: [Reachable]
