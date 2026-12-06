@@ -11,5 +11,5 @@ spec:
   auth:
     scheme: none
   config:
-    proxy: "http://203.0.113.14:7890"
+    proxy: "http://<proxy-host>:7890"
   connector: ""

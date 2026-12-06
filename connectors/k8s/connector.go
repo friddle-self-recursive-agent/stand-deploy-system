@@ -2,7 +2,7 @@
 // 定义与代码同仓（connector.md 规则 12）；cli 通道=kubectl argv（kubeconfig 经环境变量注入），
 // http 通道 declared-deferred：显式报错，不静默降级（决策见 docs/connector.md）。
 // kubeconfig 一律 Provider secret 引用式取值（环境变量注入），实现侧零明文。
-// 实测台账：apiserver https://203.0.113.200:6443（隧道入口 203.0.113.12:6443），
+// 实测台账：apiserver https://<node-ip>:6443（隧道入口 <jump-host>:6443），
 // 单节点 code27-nvidia-build，kubectl 必须带 control-plane toleration。
 package k8s
 

@@ -1,6 +1,6 @@
 package docker
 
-// 真实集成测试：K8S_LOGS_INTEGRATION=1 时跑，ssh root@203.0.113.12 -p 2222（本机 key 已授权）
+// 真实集成测试：K8S_LOGS_INTEGRATION=1 时跑，ssh root@<jump-host> -p 2222（本机 key 已授权）
 // 取 docker logs onedev --tail 5，断言非空。无该开关时 t.Skip。
 
 import (
@@ -15,7 +15,7 @@ func TestDockerLogsIntegration(t *testing.T) {
 		t.Skip("跳过真实集成测试（设 K8S_LOGS_INTEGRATION=1 启用）")
 	}
 	out, err := InvokeConfig(context.Background(), ChannelCLI, "docker-logs", Params{
-		Host:      "203.0.113.12",
+		Host:      "<jump-host>",
 		Port:      "2222",
 		User:      "root",
 		Container: "onedev",

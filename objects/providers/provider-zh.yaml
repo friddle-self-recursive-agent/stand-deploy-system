@@ -16,7 +16,7 @@ spec:
       source: "secret:deploy/ssh-zh-key"
       rotation: 90d
   config:
-    host: <ssh-host-3>
+    host: <ssh-zh-host>
     port: 2222
     hostname: iZwz9az3estdco8rm3oon9Z
   connector: connectops-ssh

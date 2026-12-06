@@ -109,7 +109,7 @@ ssh（目标经 SSH_HOST/PORT/USER/KEYFILE 注入或 flags；port 默认 2222）
   ssh-run      -command 'cmd' [-host h] [-port p] [-user u] [-keyfile f]
   ssh-ping     [-host h] [-port p] [-user u] [-keyfile f]
 
-pve（目标经 PVE_SSH_HOST/PORT/USER/KEYFILE 注入或 flags；默认 root@203.0.113.7）:
+pve（目标经 PVE_SSH_HOST/PORT/USER/KEYFILE 注入或 flags；默认 root@<pve-host>）:
   pve-qm-list    [ssh flags]
   pve-qm-status  -vmid <id> [ssh flags]
 
@@ -246,7 +246,7 @@ func bindSSH(fs *flag.FlagSet, p *ssh.Params) {
 }
 
 func bindPVE(fs *flag.FlagSet, p *pve.Params) {
-	fs.StringVar(&p.Host, "host", "", "ssh 主机（缺省 PVE_SSH_HOST，再缺省 203.0.113.7）")
+	fs.StringVar(&p.Host, "host", "", "ssh 主机（缺省 PVE_SSH_HOST，再缺省 <pve-host>）")
 	fs.StringVar(&p.Port, "port", "", "ssh 端口（缺省 PVE_SSH_PORT，再缺省 22）")
 	fs.StringVar(&p.User, "user", "", "ssh 用户（缺省 PVE_SSH_USER，再缺省 root）")
 	fs.StringVar(&p.KeyFile, "keyfile", "", "私钥路径（缺省 PVE_SSH_KEYFILE）")

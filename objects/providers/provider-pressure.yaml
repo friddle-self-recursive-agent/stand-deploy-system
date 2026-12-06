@@ -16,7 +16,7 @@ spec:
       source: "secret:deploy/ssh-pressure-key"
       rotation: 90d
   config:
-    host: <ssh-host-1>
+    host: <ssh-pressure-host>
     port: 2222
     hostname: test000001
   connector: connectops-ssh

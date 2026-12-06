@@ -2,7 +2,7 @@
 // cli 通道=ssh root@host -p port docker ...（argv 拼装，不经本地 shell）；http 通道 declared-deferred
 // （决策见 docs/connector.md：单次短命令无需常驻连接）。
 // ssh key 一律 Provider secret 引用式取值（环境变量注入），实现侧零明文。
-// 实测台账：中枢机 203.0.113.12:2222（hostname inner-service），dockerd 本机，OneDev 6610。
+// 实测台账：中枢机 <jump-host>:2222（hostname inner-service），dockerd 本机，OneDev 6610。
 package docker
 
 import (

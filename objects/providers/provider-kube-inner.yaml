@@ -15,8 +15,8 @@ spec:
       source: "secret:deploy/kube-inner-kubeconfig"
       rotation: 90d
   config:
-    apiserver: https://203.0.113.200:6443        # 直连地址
-    tunnelEntry: 203.0.113.12:6443               # piko 隧道入口
+    apiserver: https://<node-ip>:6443        # 直连地址
+    tunnelEntry: <jump-host>:6443               # piko 隧道入口
     node: code27-nvidia-build                   # 单节点，control-plane
     tolerations: [control-plane]                # kubectl 必须带 control-plane toleration
   connector: connectops-k8s

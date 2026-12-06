@@ -4,11 +4,11 @@
 
 | provider | systemGroup | spec.kind | target |
 |---|---|---|---|
-| kube-inner | inner-services | k8s | https://203.0.113.200:6443（隧道入口 203.0.113.12:6443） |
-| inner-dockerd | inner-services | docker | 203.0.113.12:2222 |
-| zhtest | cloud-test | ssh | root@<ssh-host-2>:2222 |
-| zh | cloud-test | ssh | root@<ssh-host-3>:2222（22 拒绝） |
-| pressure | cloud-test | ssh | root@<ssh-host-1>:2222（仅 2222） |
-| pve | proxmox | generic | root@203.0.113.7 |
-| proxy | infra | network | http://203.0.113.14:7890 |
+| kube-inner | inner-services | k8s | https://<node-ip>:6443（隧道入口 <jump-host>:6443） |
+| inner-dockerd | inner-services | docker | <jump-host>:2222 |
+| zhtest | cloud-test | ssh | root@<ssh-zhtest-host>:2222 |
+| zh | cloud-test | ssh | root@<ssh-zh-host>:2222（22 拒绝） |
+| pressure | cloud-test | ssh | root@<ssh-pressure-host>:2222（仅 2222） |
+| pve | proxmox | generic | root@<pve-host> |
+| proxy | infra | network | http://<proxy-host>:7890 |
 | registry | infra | generic | registrylanbk.service.code27.cn |

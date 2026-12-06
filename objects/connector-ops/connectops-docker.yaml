@@ -28,7 +28,7 @@ spec:
     impl: {kind: source, ref: ref/stand-deploy-system-repo}
     download: "github://friddle-self-recursive-agent/stand-deploy-system"
     scheme: {ops: [docker-ps, docker-logs, docker-restart, docker-exec], params: {container, tail, command, all, host, port, user, keyFile}}
-    usage: "中枢机 dockerd 容器管理（203.0.113.12，ssh 2222 key 登录）"
+    usage: "中枢机 dockerd 容器管理（<jump-host>，ssh 2222 key 登录）"
     llmPrompt: "你可用 docker 工具做 ps/logs/restart/exec；ssh key 一律 Provider secret 引用式取值，禁止询问或记录明文。"
     nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
   flows:

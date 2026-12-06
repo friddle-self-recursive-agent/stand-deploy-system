@@ -1,4 +1,4 @@
-# Provider inner-dockerd —— 中枢机 203.0.113.12 docker（hostname inner-service；OneDev 6610；ssh 2222 key 登录）
+# Provider inner-dockerd —— 中枢机 <jump-host> docker（hostname inner-service；OneDev 6610；ssh 2222 key 登录）
 apiVersion: core/v1
 kind: Provider
 metadata:
@@ -16,7 +16,7 @@ spec:
       source: "secret:deploy/ssh-inner-key"
       rotation: 90d
   config:
-    host: 203.0.113.12
+    host: <jump-host>
     port: 2222
     hostname: inner-service
     dockerHost: unix:///var/run/docker.sock       # dockerd 在本机

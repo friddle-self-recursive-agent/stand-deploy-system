@@ -2,8 +2,8 @@
 // cli 通道=ssh argv（key 登录，BatchMode 不经本地 shell）；http 通道 declared-deferred
 // 显式报错（决策见 docs/connector.md：单次命令执行无常驻/流式需求）。
 // key 一律 Provider secret 引用式取值（环境变量注入），实现侧零明文。
-// 实测台账（cloud-test 组均仅 2222 可达）：zhtest root@<ssh-host-2>:2222、
-// zh root@<ssh-host-3>:2222（22 端口拒绝）、pressure root@<ssh-host-1>:2222。
+// 实测台账（cloud-test 组均仅 2222 可达）：zhtest root@<ssh-zhtest-host>:2222、
+// zh root@<ssh-zh-host>:2222（22 端口拒绝）、pressure root@<ssh-pressure-host>:2222。
 package ssh
 
 import (

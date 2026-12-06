@@ -18,8 +18,8 @@
 | docker | docker-exec | cli | 单条命令批量执行场景够用；**交互式 TTY 会话**属流式/长连接，落地时才走 http pod（当前声明不支持 TTY，`sh -c` 非交互） | `ssh … docker exec <c> sh -c` |
 | ssh | ssh-run | cli | 单次命令执行 | `ssh -p <port> user@host <cmd>` |
 | ssh | ssh-ping | cli | 连通探针一次往返 | `ssh … true` |
-| pve | pve-qm-list | cli | 一次列表查询 | `ssh root@203.0.113.7 qm list` |
-| pve | pve-qm-status | cli | 一次状态查询 | `ssh root@203.0.113.7 qm status <vmid>` |
+| pve | pve-qm-list | cli | 一次列表查询 | `ssh root@<pve-host> qm list` |
+| pve | pve-qm-status | cli | 一次状态查询 | `ssh root@<pve-host> qm status <vmid>` |
 
 ## http 通道升级判据（未来落地时启用）
 

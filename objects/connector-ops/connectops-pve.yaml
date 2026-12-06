@@ -28,11 +28,11 @@ spec:
     impl: {kind: source, ref: ref/stand-deploy-system-repo}
     download: "github://friddle-self-recursive-agent/stand-deploy-system"
     scheme: {ops: [pve-qm-list, pve-qm-status], params: {vmid, host, port, user, keyFile}}
-    usage: "Proxmox qm 虚拟机列表/状态查询（root@203.0.113.7，pvesh/qm）"
+    usage: "Proxmox qm 虚拟机列表/状态查询（root@<pve-host>，pvesh/qm）"
     llmPrompt: "你可用 pve 工具查虚拟机列表/状态；凭据一律 Provider secret 引用式取值，禁止询问或记录明文。"
     nameResolution: "无前缀=默认org friddle-self-recursive-agent | 带前缀=github.com/<org>/<name>"
   tools:
-    - {op: pve-qm-list, params: {host, port, user, keyFile}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表。host/port/user/keyFile 缺省经 PVE_SSH_* 环境变量注入（host 默认 203.0.113.7/port 默认 22/user 默认 root）"}}
+    - {op: pve-qm-list, params: {host, port, user, keyFile}, idempotent: true, rollback: {policy: never, type: code, description: "只读列表。host/port/user/keyFile 缺省经 PVE_SSH_* 环境变量注入（host 默认 <pve-host>/port 默认 22/user 默认 root）"}}
     - {op: pve-qm-status, params: {vmid, host, port, user, keyFile}, idempotent: true, rollback: {policy: never, type: code, description: "只读状态"}}
 status:
   conditions: [Reachable]

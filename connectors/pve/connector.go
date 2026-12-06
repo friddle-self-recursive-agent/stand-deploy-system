@@ -1,7 +1,7 @@
 // Package pve —— connectops-pve：Proxmox VE 工具调用域 OpsConnector。
 // cli 通道=ssh root@host qm ...（qm list / qm status，argv 拼装）；http 通道 declared-deferred
 // 显式报错（决策见 docs/connector.md）。凭据一律 Provider secret 引用式取值，实现侧零明文。
-// 实测台账：root@203.0.113.7（hostname pve），pvesh/qm 可用，key 登录，仅内网可达。
+// 实测台账：root@<pve-host>（hostname pve），pvesh/qm 可用，key 登录，仅内网可达。
 package pve
 
 import (
@@ -33,7 +33,7 @@ var ErrHTTPDeferred = errors.New("connectops-pve: http 通道 declared-deferred�
 // Params op 入参。
 type Params struct {
 	VMID    string `json:"vmid,omitempty"`    // pve-qm-status 目标虚拟机 id
-	Host    string `json:"host,omitempty"`    // 缺省 PVE_SSH_HOST（默认 203.0.113.7）
+	Host    string `json:"host,omitempty"`    // 缺省 PVE_SSH_HOST（默认 <pve-host>）
 	Port    string `json:"port,omitempty"`    // 缺省 PVE_SSH_PORT（默认 22）
 	User    string `json:"user,omitempty"`    // 缺省 root / PVE_SSH_USER
 	KeyFile string `json:"keyFile,omitempty"` // 缺省 PVE_SSH_KEYFILE；部署侧注入，零明文
@@ -86,7 +86,7 @@ func targetFrom(p Params) (host, port, user, keyFile string) {
 		host = os.Getenv("PVE_SSH_HOST")
 	}
 	if host == "" {
-		host = "203.0.113.7"
+		host = "<pve-host>"
 	}
 	port = p.Port
 	if port == "" {

@@ -16,7 +16,7 @@ spec:
       source: "secret:deploy/ssh-zhtest-key"
       rotation: 90d
   config:
-    host: <ssh-host-2>
+    host: <ssh-zhtest-host>
     port: 2222
     hostname: iZt4n4ptpcajl7lb7sg1muZ
   connector: connectops-ssh

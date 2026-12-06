@@ -1,4 +1,4 @@
-# Provider registry —— 镜像 registry（后端 203.0.113.3:5555，匿名推拉；零凭据）
+# Provider registry —— 镜像 registry（后端 deployment-host:5555，匿名推拉；零凭据）
 apiVersion: core/v1
 kind: Provider
 metadata:
@@ -12,6 +12,6 @@ spec:
     scheme: none                   # 匿名推拉，无凭据
   config:
     registry: registrylanbk.service.code27.cn
-    backend: 203.0.113.3:5555
+    backend: deployment-host:5555
     anonymous: true
   connector: ""
